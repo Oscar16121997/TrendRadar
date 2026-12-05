@@ -14,7 +14,7 @@ DS='https://api.deepseek.com/chat/completions'
 MODEL='deepseek-flash'
 CONFIG=Path('config/marketing_accounts.json')
 OUT=Path(os.getenv('MARKETING_OUTPUT_DIR','output/marketing_trend'))
-WEIGHTS={'category_fit_score':.30,'youth_participation_score':.40,'story_clarity_score':.20,'visual_potential_score':.10}
+WEIGHTS={'category_fit_score':.20,'youth_participation_score':.30,'overseas_suitability_score':.30,'story_clarity_score':.10,'visual_potential_score':.10}
 MAX_PAGES=3
 
 def as_int(x):
@@ -111,8 +111,8 @@ def score(videos,cats):
     s=requests.Session(); calls=scored=failed=0
     sysmsg=('你是面向英语受众的短视频选题编辑。只能依据标题/文案和互动数字判断，没有观看画面或评论，不得编造。'
       +'类目只能从：'+'、'.join(cats)+'。分类时优先识别具体主题，可多标签但必须选一个主要分类。新增青年生活方式（年轻人的日常生活、生活习惯、工作/娱乐方式）、青年消费文化（消费偏好、购物习惯、品牌趋势、消费观念）、青年社交文化（社交方式、网络语言、交友习惯、群体互动）、青年参与与创造（年轻人发起、创造、参与或推动的网络/社会/文化活动）。年轻人参与并不要求娱乐属性；生活方式或消费行为即使没有明显热点娱乐元素，也应归入相应青年类目。四项0-100整数：category_fit_score类目匹配30%、youth_participation_score中国年轻人参与度40%、'
-      +'story_clarity_score故事清晰20%、visual_potential_score视觉潜力10%。程序计算加权总分。海外适配度不由AI评分，不得生成海外适配分。'
-      +'中国年轻人参与度：90-100=年轻人是核心创造者或主要参与者；75-89=广泛参与并推动事件；60-74=明显相关但非主体；40-59=参与较弱；0-39=基本无关。'
+      +'overseas_suitability_score海外适配度30%、story_clarity_score故事清晰10%、visual_potential_score视觉潜力10%。程序计算加权总分。海外适配度必须由DeepSeek评分，面向英语受众及海外短视频传播场景。'
+      +'中国年轻人参与度：90-100=年轻人是核心创造者或主要参与者；75-89=广泛参与并推动事件；60-74=明显相关但非主体；40-59=参与较弱；0-39=基本无关。'+'海外适配度：90-100=海外普通观众无需大量背景知识即可理解，具有强烈普适情绪/视觉冲击/反差/新奇性和明确故事钩子；75-89=对英语受众有明显吸引力，少量背景解释即可讲清；60-74=有一定吸引力但偏中国本土或需要解释；40-59=文化/语言/背景门槛较高，海外受众兴趣有限；0-39=高度依赖本土语境、难以解释或缺少海外观看动机。评估对象是英语受众（尤其美国、英国、加拿大、澳大利亚等），不要把中国平台热度直接等同于海外适配度；也不要因为内容发生在中国就自动扣分。'
       +'年轻人主动创造的消费习惯、生活方式、社交行为、网络文化、潮流及社会现象均可高分，不要求娱乐属性；区分创造者/参与者与旁观者。'
       +'subject_summary中文一句最多35字，具体说明人物/事件是什么；content_angle中文最多30字；'
       +'选题地域过滤规则：只保留核心主题属于中国国内的内容。topic_region必须严格填写以下之一：中国国内、国外、不明确。核心事件/人物/潮流发生在中国国内，或主题本身是中国社会、人物、娱乐、网红、网络文化，选中国国内；核心主题发生在中国以外的任何国家或地区（包括韩国、日本、美国、欧洲及其他地区），包括当地新闻、政治社会事件、外国明星/网红/娱乐、海外网络潮流，选国外；标题信息不足以判断地域，选不明确。若只是顺带提到外国、作比较，或主体仍是中国国内内容，不要判为国外。不要因为单个国家关键词误删。最终只保留topic_region=中国国内；国外和不明确都不进入报告。'
@@ -128,7 +128,7 @@ def score(videos,cats):
                 if not a:v['ai_status']='missing';continue
                 for k in WEIGHTS:v[k]=max(0,min(100,as_int(a.get(k)) or 0))
                 v['overall_score']=round(sum(v[k]*w for k,w in WEIGHTS.items()))
-                v['manual_overseas_suitability']=''
+                
                 v['categories']=[x for x in a.get('categories',[]) if x in cats]; primary=a.get('primary_category')
                 v['primary_category']=primary if primary in cats else (v['categories'][0] if v['categories'] else '未分类')
                 for k in ('subject_summary','content_angle','english_hook'):v[k]=str(a.get(k) or '')[:200]
@@ -144,14 +144,14 @@ def write_reports(videos,summary):
     OUT.mkdir(parents=True,exist_ok=True); videos.sort(key=lambda v:(v.get('overall_score',-1),v.get('likes',-1)),reverse=True)
     jp,cp,hp=OUT/'marketing_trend.json',OUT/'marketing_trend.csv',OUT/'marketing_trend.html'
     jp.write_text(json.dumps({'summary':summary,'videos':videos,'weights':WEIGHTS},ensure_ascii=False,indent=2),encoding='utf-8')
-    cols=['rank','overall_score','primary_category','account_name','author','title','likes','collects','publish_time_utc','video_url','category_fit_score','youth_participation_score','story_clarity_score','visual_potential_score','manual_overseas_suitability','subject_summary','content_angle','english_hook','confidence']
+    cols=['rank','overall_score','primary_category','account_name','author','title','likes','collects','publish_time_utc','video_url','category_fit_score','youth_participation_score','overseas_suitability_score','story_clarity_score','visual_potential_score','subject_summary','content_angle','english_hook','confidence']
     with cp.open('w',newline='',encoding='utf-8-sig') as f:
         w=csv.DictWriter(f,fieldnames=cols,extrasaction='ignore');w.writeheader()
         for rank,v in enumerate(videos,1):row=dict(v);row['rank']=rank;w.writerow(row)
     cards=[]
     for rank,v in enumerate(videos,1):
         url=html.escape(v.get('video_url') or '',quote=True); vid=html.escape(str(v.get('video_id') or ''),quote=True); web='https://www.douyin.com/video/'+vid if vid else ''; link=('<a href="'+url+'">手机打开抖音 App ↗</a>'+(' · <a href="'+web+'">网页备用</a>' if web else '')) if url else ''
-        cards.append('<article><div class="topline"><b>#'+str(rank)+' · '+str(v.get('overall_score','—'))+'分</b><span class="category">'+html.escape(v.get('primary_category','未分类'))+'</span></div><h2>'+html.escape(v.get('title') or '（无标题）')+'</h2><div class="meta">'+html.escape(v.get('account_name',''))+' · '+format(v.get('likes') or 0,',')+'赞 · '+format(v.get('collects') or 0,',')+'收藏</div><p class="summary">'+html.escape(v.get('subject_summary') or '标题信息不足，需人工核实。')+'</p><div class="links">'+link+'</div><details><summary>评分细项 / 英文开场</summary><p>类目 '+str(v.get('category_fit_score','—'))+' · 年轻人参与 '+str(v.get('youth_participation_score','—'))+' · 故事 '+str(v.get('story_clarity_score','—'))+' · 视觉 '+str(v.get('visual_potential_score','—'))+'</p><p>'+html.escape(v.get('content_angle') or '')+'</p><p>'+html.escape(v.get('english_hook') or '')+'</p><p>海外适配度：待人工判断</p></details></article>')
+        cards.append('<article><div class="topline"><b>#'+str(rank)+' · '+str(v.get('overall_score','—'))+'分</b><span class="category">'+html.escape(v.get('primary_category','未分类'))+'</span></div><h2>'+html.escape(v.get('title') or '（无标题）')+'</h2><div class="meta">'+html.escape(v.get('account_name',''))+' · '+format(v.get('likes') or 0,',')+'赞 · '+format(v.get('collects') or 0,',')+'收藏</div><p class="summary">'+html.escape(v.get('subject_summary') or '标题信息不足，需人工核实。')+'</p><div class="links">'+link+'</div><details><summary>评分细项 / 英文开场</summary><p>类目 '+str(v.get('category_fit_score','—'))+' · 年轻人参与 '+str(v.get('youth_participation_score','—'))+' · 故事 '+str(v.get('story_clarity_score','—'))+' · 海外适配 '+str(v.get('overseas_suitability_score','—'))+' · 视觉 '+str(v.get('visual_potential_score','—'))+'</p><p>'+html.escape(v.get('content_angle') or '')+'</p><p>'+html.escape(v.get('english_hook') or '')+'</p></details></article>')
     doc='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>营销号趋势</title><style>body{font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#f5f7fb;color:#192432;max-width:760px;margin:0 auto;padding:7px}h1{font-size:19px;line-height:1.2;margin:3px 0 5px}.intro{font-size:11px;line-height:1.35;color:#64748b;margin:2px 0}article{background:#fff;border:1px solid #e1e5eb;border-radius:9px;padding:8px 9px;margin:6px 0}.topline{display:flex;justify-content:space-between;align-items:center;font-size:12px;line-height:1.2}.category{font-size:10px;color:#64748b;background:#f1f5f9;padding:2px 5px;border-radius:5px}h2{font-size:14px;line-height:1.25;margin:4px 0 3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.meta{font-size:10px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}.summary{font-size:12px;line-height:1.35;margin:4px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.links{font-size:11px;line-height:1.3;margin-top:4px}.links a{color:#2457d6;text-decoration:none;font-weight:600}details{font-size:10px;color:#64748b;margin-top:4px}details summary{cursor:pointer}details p{font-size:10px;line-height:1.35;margin:3px 0}footer{font-size:10px;color:#94a3b8;padding:7px 2px}@media(max-width:480px){body{padding:5px}article{padding:7px 8px;margin:5px 0}h2{font-size:13px}.summary{font-size:11px}}</style><h1>营销号趋势</h1><div class="intro">近7天 · 点赞&gt;2000 · 收藏&gt;100 · 按AI综合分排序</div><div class="intro">监控 '+str(summary['account_count'])+' 个账号 · 解析成功 '+str(summary['accounts_resolved'])+' · 入选 '+str(summary['qualified_videos'])+' · 排除国外主题 '+str(summary['excluded_overseas'])+' 条 · 地域不明确 '+str(summary['unclear_region'])+' 条 · 未完成分类 '+str(summary['not_classified'])+' 条</div>'+(''.join(cards) if cards else '<p>没有符合条件的视频。</p>')+'<footer>每个账号最多检查3页（每页20条）；AI仅分析标题和互动数据。</footer></html>'
     hp.write_text(doc,encoding='utf-8');return [jp,cp,hp]
 
