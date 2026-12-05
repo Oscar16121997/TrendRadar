@@ -93,13 +93,12 @@
     "青年参与与创造"
   ],
   "score_weights": {
-    "category_fit_score": 0.3,
-    "youth_participation_score": 0.4,
-    "story_clarity_score": 0.2,
+    "category_fit_score": 0.2,
+    "youth_participation_score": 0.3,
+    "overseas_suitability_score": 0.3,
+    "story_clarity_score": 0.1,
     "visual_potential_score": 0.1
   },
-  "manual_review_fields": [
-    "manual_overseas_suitability"
-  ],
-  "scoring_version": "2.0"
+  "manual_review_fields": [],
+  "scoring_version": "3.0"
 }
